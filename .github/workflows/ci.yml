@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts && npm rebuild @embedded-postgres/linux-x64
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm test
@@ -32,7 +32,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts && npm rebuild @embedded-postgres/linux-x64
       - name: 20,000 people, with a limit on how long buying takes
         run: npm run rush -- --users 20000 --tickets 10000 --arrive 15 --admit 1000 --max-p99 500
       - name: The same, while a gate is killed and the database crashes
@@ -56,7 +56,7 @@ jobs:
           path: .lab/bin
           key: kafka-4.2.2
         id: kafka
-      - run: npm ci
+      - run: npm ci --ignore-scripts && npm rebuild @embedded-postgres/linux-x64
       - if: steps.kafka.outputs.cache-hit != 'true'
         run: npm run kafka:install
       - name: A slow issuer, while a worker and Kafka are killed

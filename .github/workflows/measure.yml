@@ -22,7 +22,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: npm ci && npm run kafka:install
+      - run: npm ci --ignore-scripts && npm rebuild @embedded-postgres/linux-x64 && npm run kafka:install
       - name: 100,000 people
         run: npm run rush -- --users 100000 --arrive 30 --admit 2000 --save 100k
       - name: 100,000 people, a gate killed and the database crashed

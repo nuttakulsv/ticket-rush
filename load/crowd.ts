@@ -107,6 +107,11 @@ function edge(send: () => Promise<[number, any]>) {
   return cached;
 }
 
+const headersFor: Record<string, (user: number) => Record<string, string>> = {
+  join: (user) => ({ 'x-account-token': accounts.issue(`${input.name}-${user}`) }),
+  buy: (user) => ({ 'x-queue-token': tokens[user]! }),
+};
+
 async function act(user: number, due: number) {
   if (due > input.giveUpAt) {
     result.gaveUp++;
@@ -119,12 +124,7 @@ async function act(user: number, due: number) {
     const res = await pool.request({
       path: `/${kind}`,
       method: kind === 'status' ? 'GET' : 'POST',
-      headers:
-        kind === 'buy'
-          ? { 'x-queue-token': tokens[user]! }
-          : kind === 'join'
-            ? { 'x-account-token': accounts.issue(`${input.name}-${user}`) }
-            : undefined,
+      headers: headersFor[kind]?.(user),
     });
     result.requests++;
     return [res.statusCode, await res.body.json()];
