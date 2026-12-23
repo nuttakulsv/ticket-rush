@@ -1,0 +1,63 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+
+  # A change that makes buying slow, or sells a ticket twice, does not get merged.
+  rush:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 20,000 people, with a limit on how long buying takes
+        run: npm run rush -- --users 20000 --tickets 10000 --arrive 15 --admit 1000 --max-p99 500
+      - name: The same, while a gate is killed and the database crashes
+        run: npm run rush -- --users 20000 --tickets 10000 --arrive 15 --admit 1000 --kill 3 --crash-db 7
+
+  backlog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/cache@v4
+        with:
+          path: .lab/bin
+          key: kafka-4.2.2
+        id: kafka
+      - run: npm ci
+      - if: steps.kafka.outputs.cache-hit != 'true'
+        run: npm run kafka:install
+      - name: A slow issuer, while a worker and Kafka are killed
+        run: npm run backlog

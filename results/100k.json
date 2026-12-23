@@ -1,0 +1,54 @@
+{
+  "users": 100000,
+  "tickets": 50000,
+  "gates": 2,
+  "distanceMs": 1,
+  "admitPerSecond": 2000,
+  "machine": "Apple M2, 8 cores, 8 GB",
+  "seconds": 38,
+  "soldOutAfter": 26,
+  "requests": 540921,
+  "statusFromEdgeCache": 0,
+  "requestsPerSecond": 14203,
+  "sold": 50000,
+  "soldOutAnswers": 50000,
+  "tooEarly": 1332,
+  "shed": 0,
+  "unreachable": 0,
+  "faults": {
+    "gateKilledAt": null,
+    "databaseCrashedAt": null
+  },
+  "latencyMs": {
+    "join": {
+      "count": 100000,
+      "p50": 13,
+      "p95": 109,
+      "p99": 143
+    },
+    "status": {
+      "count": 389246,
+      "p50": 8,
+      "p95": 14,
+      "p99": 20
+    },
+    "buy": {
+      "count": 50343,
+      "p50": 17,
+      "p95": 38,
+      "p99": 537
+    }
+  },
+  "gatePeakMb": 131,
+  "checks": {
+    "never more orders than tickets": true,
+    "stock and orders add up": true,
+    "every promised ticket exists": true,
+    "every ticket carries the number of its buyer": true,
+    "as many sold as could be": true,
+    "every fault hit a crowd that was still there": true,
+    "no ticket promised to two people": true,
+    "every order reached its buyer": true,
+    "nobody was left without an answer": true
+  }
+}

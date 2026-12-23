@@ -1,0 +1,43 @@
+{
+  "issuerPerSecond": 500,
+  "buyersWait": {
+    "servedPerSecond": 488,
+    "p50Ms": 102,
+    "p99Ms": 11743,
+    "refusedByIssuer": 9928
+  },
+  "throughKafka": {
+    "sold": 20000,
+    "soldInMs": 144,
+    "p50Ms": 5,
+    "p99Ms": 19,
+    "soldWithoutKafka": 100,
+    "allIssuedAfterSeconds": 76,
+    "issuedEveryFiveSeconds": [
+      2198,
+      4223,
+      5397,
+      5397,
+      5397,
+      5397,
+      5397,
+      5397,
+      6683,
+      9118,
+      11517,
+      13907,
+      16336,
+      18675,
+      19875
+    ],
+    "processesRestarted": 1,
+    "repeatedRequests": 900,
+    "inFailedTopic": 4
+  },
+  "checks": {
+    "every order was issued or is in the failed topic": true,
+    "the failed topic holds only what the issuer refused": true,
+    "the outbox is empty": true,
+    "sold while Kafka was down": true
+  }
+}

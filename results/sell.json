@@ -1,0 +1,74 @@
+{
+  "transaction, 0 ms": {
+    "median": 5251,
+    "runs": [
+      5055,
+      5251,
+      5441
+    ]
+  },
+  "function, 0 ms": {
+    "median": 9449,
+    "runs": [
+      9417,
+      9449,
+      9452
+    ]
+  },
+  "batch, 0 ms": {
+    "median": 82009,
+    "runs": [
+      82389,
+      82009,
+      79598
+    ]
+  },
+  "transaction, 1 ms": {
+    "median": 162,
+    "runs": [
+      160,
+      162,
+      163
+    ]
+  },
+  "function, 1 ms": {
+    "median": 6713,
+    "runs": [
+      6713,
+      6729,
+      6622
+    ]
+  },
+  "batch, 1 ms": {
+    "median": 62753,
+    "runs": [
+      62799,
+      62360,
+      62753
+    ]
+  },
+  "transaction, 5 ms": {
+    "median": 39,
+    "runs": [
+      39,
+      39,
+      39
+    ]
+  },
+  "function, 5 ms": {
+    "median": 1576,
+    "runs": [
+      1576,
+      1627,
+      1567
+    ]
+  },
+  "batch, 5 ms": {
+    "median": 25872,
+    "runs": [
+      25872,
+      25836,
+      26321
+    ]
+  }
+}

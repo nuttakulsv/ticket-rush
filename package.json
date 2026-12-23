@@ -1,0 +1,36 @@
+{
+  "name": "ticket-rush",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sell 50,000 tickets to a million people at once, in TypeScript on one PostgreSQL",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "sale:create": "node src/create-sale.ts",
+    "background": "node src/background.ts",
+    "rush": "node load/run.ts",
+    "sell": "node load/sell.ts",
+    "backlog": "node load/backlog.ts",
+    "kafka:install": "node load/kafka-install.ts",
+    "typecheck": "tsc",
+    "test": "node --test test/*.test.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@platformatic/kafka": "^2.24.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "embedded-postgres": "^18.4.0-beta.17",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "undici": "^8.14.1"
+  }
+}
