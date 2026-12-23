@@ -8,7 +8,7 @@ const secret = 'x'.repeat(32);
 test('a token is only good for the number it was signed for', () => {
   const tokens = new Tokens(secret, 'a');
   const token = tokens.issue(42);
-  assert.equal(tokens.read(token), 42);
+  assert.equal(tokens.read(token), '42');
   const signature = token.split('.')[1];
   for (const forged of [
     `1.${signature}`,
@@ -17,7 +17,8 @@ test('a token is only good for the number it was signed for', () => {
     '42',
     '',
     undefined,
-    `1e3.${signature}`,
+    `${token}.x`,
+    `.${signature}`,
   ])
     assert.equal(tokens.read(forged), undefined, forged);
   assert.equal(new Tokens('y'.repeat(32), 'a').read(token), undefined);

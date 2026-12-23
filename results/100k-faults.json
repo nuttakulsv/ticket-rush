@@ -5,16 +5,16 @@
   "distanceMs": 1,
   "admitPerSecond": 2000,
   "machine": "Apple M2, 8 cores, 8 GB",
-  "seconds": 40,
+  "seconds": 41,
   "soldOutAfter": 27,
-  "requests": 563801,
+  "requests": 569847,
   "statusFromEdgeCache": 0,
-  "requestsPerSecond": 14117,
+  "requestsPerSecond": 14036,
   "sold": 50000,
   "soldOutAnswers": 50000,
-  "tooEarly": 505,
-  "shed": 15447,
-  "unreachable": 78002,
+  "tooEarly": 582,
+  "shed": 16654,
+  "unreachable": 79961,
   "faults": {
     "gateKilledAt": "8",
     "databaseCrashedAt": "15"
@@ -22,25 +22,26 @@
   "latencyMs": {
     "join": {
       "count": 100000,
-      "p50": 15,
-      "p95": 1909,
-      "p99": 3637
+      "p50": 16,
+      "p95": 2032,
+      "p99": 3894
     },
     "status": {
-      "count": 397682,
+      "count": 402197,
       "p50": 9,
-      "p95": 272,
-      "p99": 1646
+      "p95": 295,
+      "p99": 1697
     },
     "buy": {
-      "count": 50167,
+      "count": 50414,
       "p50": 17,
-      "p95": 1337,
-      "p99": 3894
+      "p95": 1428,
+      "p99": 4093
     }
   },
-  "gatePeakMb": 152,
+  "gatePeakMb": 134,
   "checks": {
+    "one number per person, and none left out": true,
     "never more orders than tickets": true,
     "stock and orders add up": true,
     "every promised ticket exists": true,

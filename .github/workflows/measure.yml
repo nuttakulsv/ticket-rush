@@ -1,0 +1,40 @@
+# The numbers in the README come from here.
+name: Measure
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/measure.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci && npm run kafka:install
+      - name: 100,000 people
+        run: npm run rush -- --users 100000 --arrive 30 --admit 2000 --save 100k
+      - name: 100,000 people, a gate killed and the database crashed
+        run: npm run rush -- --users 100000 --arrive 30 --admit 2000 --kill 8 --crash-db 15 --save 100k-faults
+      - name: 1,000,000 people, a gate killed and the database crashed
+        run: npm run rush -- --edge --users 1000000 --arrive 60 --admit 1000 --kill 10 --crash-db 25 --save 1m
+      - name: Three ways to sell from one row
+        run: npm run sell
+      - name: A slow issuer
+        run: npm run backlog
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: results

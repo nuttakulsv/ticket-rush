@@ -7,7 +7,7 @@ import { moveDoor } from '../src/door.ts';
 import { createGate } from '../src/gate.ts';
 import { createSale } from '../src/schema.ts';
 import { seller, type Strategy } from '../src/sell.ts';
-import { Tokens } from '../src/token.ts';
+import { accountTokens, Tokens } from '../src/token.ts';
 
 const secret = 'x'.repeat(32);
 let postgres: Awaited<ReturnType<typeof startPostgres>>;
@@ -21,6 +21,9 @@ after(async () => {
   await db.end();
   await postgres.stop();
 });
+
+/** Headers of someone who is signed in. */
+const as = (account: string) => ({ 'x-account-token': accountTokens(secret).issue(account) });
 
 /** The token of the first person in the queue. */
 async function firstToken() {
@@ -70,21 +73,26 @@ test('the door moves at the set rate however many gates push it, and never past 
 
 test('over HTTP: join, wait, buy, ask again, and be turned away', async (t) => {
   await newSale(db, 1);
-  const gate = await createGate({ db, secret });
+  const gate = await createGate({ db, secret, accountSecret: secret });
   await new Promise<void>((done) => gate.server.listen(0, '127.0.0.1', done));
   t.after(() => gate.close());
   const base = `http://127.0.0.1:${(gate.server.address() as AddressInfo).port}`;
-  const call = async (method: string, path: string, token?: string) => {
+  const call = async (method: string, path: string, token?: string, account = 'ann') => {
     const res = await fetch(base + path, {
       method,
-      headers: token ? { 'x-queue-token': token } : {},
+      headers: { ...as(account), ...(token && { 'x-queue-token': token }) },
     });
     return { status: res.status, headers: res.headers, body: (await res.json()) as any };
   };
 
-  const [first, second] = [await call('POST', '/join'), await call('POST', '/join')];
+  const first = await call('POST', '/join');
+  const second = await call('POST', '/join', undefined, 'bob');
+  assert.deepEqual((await call('POST', '/join')).body, first.body, 'asking again keeps the place');
+  assert.equal((await fetch(`${base}/join`, { method: 'POST' })).status, 401);
   assert.equal(first.status, 201);
-  assert.equal((await call('POST', '/buy', first.body.token)).status, 425);
+  const { rows } = await db.query('SELECT sale FROM stock');
+  const late = new Tokens(secret, rows[0].sale).issue(900_000);
+  assert.equal((await call('POST', '/buy', late)).status, 425);
   assert.equal((await call('POST', '/buy', 'made.up')).status, 401);
   assert.equal((await call('POST', '/buy', new Tokens('z'.repeat(32), 'a').issue(1))).status, 401);
   while ((await call('GET', '/status')).body.serving < second.body.number)
@@ -98,9 +106,9 @@ test('over HTTP: join, wait, buy, ask again, and be turned away', async (t) => {
   assert.equal((await call('POST', '/buy', second.body.token)).status, 410);
   while (!(await call('GET', '/status')).body.soldOut) await new Promise((r) => setTimeout(r, 50));
   assert.equal((await call('POST', '/join')).status, 410);
+  assert.deepEqual((await call('GET', '/ticket')).body, { ticket: first.body.number });
+  assert.equal((await call('GET', '/ticket', undefined, 'bob')).status, 404);
   // Far behind the door, and still told at once that it is over.
-  const { rows } = await db.query('SELECT sale FROM stock');
-  const late = new Tokens(secret, rows[0].sale).issue(900_000);
   assert.equal((await call('POST', '/buy', late)).status, 410);
   assert.equal((await call('GET', '/nope')).status, 404);
   const metrics = await (await fetch(`${base}/metrics`)).text();
@@ -110,7 +118,9 @@ test('over HTTP: join, wait, buy, ask again, and be turned away', async (t) => {
 
 test('a quiet gate does not keep early numbers for people who come later', async (t) => {
   await newSale(db, 100);
-  const gates = await Promise.all([1, 2].map(() => createGate({ db, secret })));
+  const gates = await Promise.all(
+    [1, 2].map(() => createGate({ db, secret, accountSecret: secret })),
+  );
   t.after(() => Promise.all(gates.map((g) => g.close())));
   const bases = await Promise.all(
     gates.map(async (g) => {
@@ -119,22 +129,70 @@ test('a quiet gate does not keep early numbers for people who come later', async
     }),
   );
   const numbers: number[] = [];
-  for (const i of [0, 1, 1, 1, 0]) {
-    const res = await fetch(`${bases[i]}/join`, { method: 'POST' });
+  for (const [person, i] of [0, 1, 1, 1, 0].entries()) {
+    const res = await fetch(`${bases[i]}/join`, { method: 'POST', headers: as(`p${person}`) });
     numbers.push(((await res.json()) as { number: number }).number);
   }
   assert.deepEqual(numbers, [1, 2, 3, 4, 5]);
+});
+
+test('one account at two gates at the same moment gets one number', async () => {
+  await newSale(db, 100);
+  const accounts = Array.from({ length: 200 }, (_, i) => `p${i % 50}`);
+  const answers = await Promise.all(
+    Array.from({ length: 10 }, () => db.query('SELECT * FROM join_queue($1)', [accounts])),
+  );
+  for (const { rows } of answers) assert.deepEqual(rows, answers[0]!.rows);
+  assert.deepEqual(
+    answers[0]!.rows.map((r) => Number(r.number)).sort((a, b) => a - b),
+    Array.from({ length: 50 }, (_, i) => i + 1),
+  );
+});
+
+test('joining and buying do not read the whole queue, however long it has grown', async () => {
+  await newSale(db, 100);
+  for (const table of ['places', 'orders'])
+    await db.query(`ALTER TABLE ${table} SET (autovacuum_enabled = off)`);
+  const client = await db.connect();
+  let next = 0;
+  const batch = async () => {
+    const numbers = Array.from({ length: 10 }, () => ++next);
+    await client.query({
+      name: 'j',
+      text: 'SELECT * FROM join_queue($1)',
+      values: [numbers.map((n) => `p${n}`)],
+    });
+    await client.query({ name: 'b', text: 'SELECT buy($1::bigint[])', values: [numbers] });
+  };
+  const rowsRead = async () => {
+    await client.query('SELECT pg_stat_force_next_flush()');
+    const { rows } = await db.query(
+      `SELECT sum(seq_tup_read + i.read)::int AS n
+       FROM pg_stat_user_tables JOIN (SELECT relname, sum(idx_tup_read) AS read FROM pg_stat_user_indexes GROUP BY 1) i USING (relname)
+       WHERE relname IN ('places', 'orders')`,
+    );
+    return rows[0].n as number;
+  };
+  // The plans are made now, on small tables, and kept.
+  for (let i = 0; i < 9; i++) await batch();
+  await db.query("INSERT INTO places SELECT 'x' || i, 1000 + i FROM generate_series(1, 20000) i");
+  await db.query('INSERT INTO orders SELECT 1000 + i FROM generate_series(1, 20000) i');
+  const before = await rowsRead();
+  await batch();
+  const read = (await rowsRead()) - before;
+  client.release(true);
+  assert.ok(read < 1000, `${read} rows read for 10 people`);
 });
 
 test('a full gate refuses new people but still sells', async (t) => {
   await newSale(db, 10);
   await db.query('UPDATE dispenser SET next_number = 2');
   await db.query("UPDATE door SET moved_at = clock_timestamp() - interval '1 second'");
-  const gate = await createGate({ db, secret, maxJoining: 0 });
+  const gate = await createGate({ db, secret, accountSecret: secret, maxJoining: 0 });
   await new Promise<void>((done) => gate.server.listen(0, '127.0.0.1', done));
   t.after(() => gate.close());
   const base = `http://127.0.0.1:${(gate.server.address() as AddressInfo).port}`;
-  const refused = await fetch(`${base}/join`, { method: 'POST' });
+  const refused = await fetch(`${base}/join`, { method: 'POST', headers: as('ann') });
   assert.equal(refused.status, 503);
   assert.equal(refused.headers.get('retry-after'), '1');
   const headers = { 'x-queue-token': await firstToken() };
@@ -148,7 +206,7 @@ test('a database that hangs: people waiting notice nothing, buyers are told to r
   const wire = await startDistance(0);
   const far = new pg.Pool({ connectionString: postgres.farUrl, query_timeout: 300 });
   far.on('error', () => {});
-  const gate = await createGate({ db: far, secret });
+  const gate = await createGate({ db: far, secret, accountSecret: secret });
   await new Promise<void>((done) => gate.server.listen(0, '127.0.0.1', done));
   const base = `http://127.0.0.1:${(gate.server.address() as AddressInfo).port}`;
   t.after(async () => {

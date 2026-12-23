@@ -98,7 +98,7 @@ export async function startGate(port: number, env: Record<string, string>): Prom
 
 /** Only for tests: forgets the last sale. */
 export async function newSale(db: pg.Pool, tickets: number, perSecond = 1000) {
-  await db.query('DROP TABLE IF EXISTS stock, dispenser, door, orders, outbox');
+  await db.query('DROP TABLE IF EXISTS stock, dispenser, door, orders, outbox, places CASCADE');
   await createSale(db, tickets, perSecond);
 }
 

@@ -1,8 +1,9 @@
 import pg from 'pg';
 import { createGate } from './gate.ts';
 
-const { DATABASE_URL, QUEUE_SECRET, PORT = '3000' } = process.env;
-if (!DATABASE_URL || !QUEUE_SECRET) throw new Error('Set DATABASE_URL and QUEUE_SECRET');
+const { DATABASE_URL, QUEUE_SECRET, ACCOUNT_SECRET, PORT = '3000' } = process.env;
+if (!DATABASE_URL || !QUEUE_SECRET || !ACCOUNT_SECRET)
+  throw new Error('Set DATABASE_URL, QUEUE_SECRET and ACCOUNT_SECRET');
 
 const db = new pg.Pool({
   connectionString: DATABASE_URL,
@@ -16,6 +17,7 @@ db.on('error', (err) => console.error('database:', err.message));
 const gate = await createGate({
   db,
   secret: QUEUE_SECRET,
+  accountSecret: ACCOUNT_SECRET,
 });
 gate.server.listen(Number(PORT), process.env.HOST ?? '127.0.0.1');
 
