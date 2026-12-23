@@ -8,7 +8,7 @@ Every server has a limit. The question is whether it says "later" or falls over.
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------- |
 | Room at the checkout             | The door lets a fixed number of people in per second. The rest wait with a number.                                                                   | A place in the queue and a time                             | [door.ts](../src/door.ts)       |
 | Requests from people waiting     | `/status` is the same for everyone and may be cached for a second, so a CDN answers it                                                               | Nothing                                                     | [gate.ts](../src/gate.ts)       |
-| Memory for the queue             | A place is a signed number that the person keeps. The server stores nothing per person waiting.                                                      | Nothing                                                     | [token.ts](../src/token.ts)     |
+| Memory for the queue             | A place is a signed number that the person keeps. The gates store nothing per person, and the database one small row.                                | Nothing                                                     | [token.ts](../src/token.ts)     |
 | Lock time on the stock row       | Buyers who arrive together are sold to in one short database call                                                                                    | Nothing                                                     | [batcher.ts](../src/batcher.ts) |
 | Database connections             | 10 per gate, however many people come                                                                                                                | Nothing                                                     | [main.ts](../src/main.ts)       |
 | Patience with a hanging database | Every query gives up after 2 seconds                                                                                                                 | "Try again", and the same number still gets the same ticket | [main.ts](../src/main.ts)       |
@@ -44,9 +44,9 @@ In the order I would do them. Each step is only worth it when the number next to
 ## What is not solved here
 
 - **The queue decides who may buy, not who gets the last ticket.** Two people who are let in together race for it.
-- **A lost place.** If a gate dies between taking a number and sending it, that person joins again and gets a later one.
 - **The issuer has to recognise the idempotency key.** An order is sent again after a crash, and without that it is issued twice.
-- **Bots.** One person can take many numbers. A real sale needs a login, a limit per account, and a proof that a human is there, all before `/join`.
+- **Bots.** An account gets one place and one ticket, so whoever has a thousand accounts gets a thousand places. Making accounts expensive is the login service's job.
+- **Passing a place on.** Whoever holds the queue token can buy with it. The ticket still belongs to the account that joined.
 - **The database's disk.** The crash test ends the PostgreSQL process, not the machine. For that you need a synchronous standby, and every sale then waits for its answer.
 - **One Kafka broker** is a test setup. Production needs three, with `min.insync.replicas=2`.
 - **Paying.** A ticket here is final. With payment it is a reservation that has to expire, and the stock has to go back.

@@ -26,6 +26,7 @@ const { values } = parseArgs({
 });
 const users = Number(values.users);
 const ticketCount = Number(values.tickets);
+const accountSecret = 'also-only-for-the-load-test-12345';
 const threads = Number(values.threads);
 const distanceMs = Number(values.distance);
 
@@ -38,6 +39,7 @@ await newSale(db, ticketCount, Number(values.admit));
 const env = {
   DATABASE_URL: distanceMs ? postgres.farUrl : postgres.url,
   QUEUE_SECRET: 'only-for-the-load-test-0123456789',
+  ACCOUNT_SECRET: accountSecret,
 };
 const ports = Array.from({ length: Number(values.gates) }, (_, i) => 4200 + i);
 const gates = new Map<number, ChildProcess>();
@@ -89,6 +91,8 @@ const crowds = await Promise.all(
           connections: 64,
           startAt,
           edge: values.edge,
+          name: `p${i}`,
+          accountSecret,
           giveUpAt: startAt + 14 * 60_000,
         };
         new Worker(new URL('./crowd.ts', import.meta.url), { workerData })
@@ -130,7 +134,11 @@ const { rows: orders } = await db.query<{ number: string; created_at: Date }>(
 );
 const inDatabase = new Set(orders.map((o) => Number(o.number)));
 const { rows: stock } = await db.query('SELECT left_over FROM stock');
+const { rows: queue } = await db.query(
+  'SELECT count(*)::int AS places, (SELECT next_number::int - 1 FROM dispenser) AS given FROM places',
+);
 const checks: Record<string, boolean> = {
+  'one number per person, and none left out': queue[0].places === queue[0].given,
   'never more orders than tickets': orders.length <= ticketCount,
   'stock and orders add up': orders.length + stock[0]!.left_over === ticketCount,
   'every promised ticket exists': promised.every((n) => inDatabase.has(n)),

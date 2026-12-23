@@ -4,17 +4,17 @@
   "gates": 2,
   "distanceMs": 1,
   "admitPerSecond": 2000,
-  "machine": "Apple M2, 8 cores, 8 GB",
-  "seconds": 40,
-  "soldOutAfter": 27,
-  "requests": 563801,
+  "machine": "AMD EPYC 9V74 80-Core Processor, 4 cores, 16 GB",
+  "seconds": 53,
+  "soldOutAfter": 47,
+  "requests": 359711,
   "statusFromEdgeCache": 0,
-  "requestsPerSecond": 14117,
+  "requestsPerSecond": 6812,
   "sold": 50000,
   "soldOutAnswers": 50000,
-  "tooEarly": 505,
-  "shed": 15447,
-  "unreachable": 78002,
+  "tooEarly": 0,
+  "shed": 62091,
+  "unreachable": 73788,
   "faults": {
     "gateKilledAt": "8",
     "databaseCrashedAt": "15"
@@ -22,25 +22,26 @@
   "latencyMs": {
     "join": {
       "count": 100000,
-      "p50": 15,
-      "p95": 1909,
-      "p99": 3637
+      "p50": 6742,
+      "p95": 27673,
+      "p99": 33932
     },
     "status": {
-      "count": 397682,
-      "p50": 9,
-      "p95": 272,
-      "p99": 1646
+      "count": 130749,
+      "p50": 6576,
+      "p95": 22596,
+      "p99": 23508
     },
     "buy": {
-      "count": 50167,
-      "p50": 17,
-      "p95": 1337,
-      "p99": 3894
+      "count": 66871,
+      "p50": 7727,
+      "p95": 25173,
+      "p99": 33068
     }
   },
-  "gatePeakMb": 152,
+  "gatePeakMb": 233,
   "checks": {
+    "one number per person, and none left out": true,
     "never more orders than tickets": true,
     "stock and orders add up": true,
     "every promised ticket exists": true,

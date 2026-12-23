@@ -1,14 +1,17 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type pg from 'pg';
 import { Batcher, Overloaded } from './batcher.ts';
 import { moveDoor, type DoorState } from './door.ts';
 import { Metrics } from './metrics.ts';
 import { seller } from './sell.ts';
-import { Tokens } from './token.ts';
+import { accountTokens, Tokens } from './token.ts';
 
 export interface GateOptions {
   db: pg.Pool;
   secret: string;
+  /** Shared with the login service, which signs accounts with it. */
+  accountSecret: string;
   /** Joins waiting for a number. More get a 503, so that people who may buy still can. */
   maxJoining?: number;
 }
@@ -18,25 +21,42 @@ export interface Gate {
   close(): Promise<void>;
 }
 
-export async function createGate({ db, secret, maxJoining }: GateOptions): Promise<Gate> {
+export async function createGate({
+  db,
+  secret,
+  accountSecret,
+  maxJoining,
+}: GateOptions): Promise<Gate> {
   const { rows } = await db.query<{ sale: string }>('SELECT sale FROM stock');
   if (!rows[0]) throw new Error('No sale. Run `npm run sale:create` first.');
   const tokens = new Tokens(secret, rows[0].sale);
+  const accounts = accountTokens(accountSecret);
   const metrics = new Metrics();
   const sell = seller(db, 'batch');
   // Numbers are given to people who are here now. A gate never keeps some for later: a late
   // arrival at a quiet gate would get an early number.
-  const joins = new Batcher<void, number>(
+  const joins = new Batcher<string, number>(
     async (people) => {
-      const { rows } = await db.query<{ first: string }>(
-        'UPDATE dispenser SET next_number = next_number + $1 WHERE id = 1 RETURNING next_number - $1 AS first',
-        [people.length],
-      );
-      return people.map((_, i) => Number(rows[0]!.first) + i);
+      const { rows } = await db.query<{ account: string; number: string }>({
+        name: 'join',
+        text: 'SELECT * FROM join_queue($1::text[])',
+        values: [people],
+      });
+      const places = new Map(rows.map((r) => [r.account, Number(r.number)]));
+      return people.map((account) => places.get(account)!);
     },
-    500,
+    2000,
     maxJoining,
   );
+  // Looked up in batches too, so that curious people never hold more than one connection.
+  const tickets = new Batcher<string, number | undefined>(async (people) => {
+    const { rows } = await db.query<{ account: string; number: string }>(
+      'SELECT account, number FROM orders JOIN places USING (number) WHERE account = ANY($1)',
+      [people],
+    );
+    const found = new Map(rows.map((r) => [r.account, Number(r.number)]));
+    return people.map((account) => found.get(account));
+  });
 
   let door: DoorState;
   let status: string;
@@ -64,12 +84,16 @@ export async function createGate({ db, secret, maxJoining }: GateOptions): Promi
         return send(res, 200, status);
       case 'POST /join': {
         if (door.soldOut) return send(res, 410, '{"error":"sold_out"}');
-        const number = await joins.add();
+        const account = accounts.read(req.headers['x-account-token'] as string | undefined);
+        if (!account) return send(res, 401, '{"error":"sign_in"}');
+        const number = await joins.add(account);
         return send(res, 201, JSON.stringify({ number, token: tokens.issue(number) }));
       }
       case 'POST /buy': {
-        const number = tokens.read(req.headers['x-queue-token'] as string | undefined);
-        if (number === undefined) return send(res, 401, '{"error":"bad_token"}');
+        const number = Number(tokens.read(req.headers['x-queue-token'] as string | undefined));
+        if (!number) return send(res, 401, '{"error":"bad_token"}');
+        // Another gate may have read the door a moment later than this one, and said "your turn".
+        if (number > door.serving && number <= door.serving + door.perSecond) await sleep(300);
         // After the last ticket there is nothing to wait for: either you have one or you do not.
         if (number > door.serving && !door.soldOut)
           return send(res, 425, '{"error":"not_your_turn"}');
@@ -78,6 +102,16 @@ export async function createGate({ db, secret, maxJoining }: GateOptions): Promi
         return sold
           ? send(res, 200, `{"ticket":${number}}`)
           : send(res, 410, '{"error":"sold_out"}');
+      }
+      case 'GET /ticket': {
+        // For someone who lost their place's token. The account is enough to find the ticket.
+        const account = accounts.read(req.headers['x-account-token'] as string | undefined);
+        if (!account) return send(res, 401, '{"error":"sign_in"}');
+        const ticket = await tickets.add(account);
+        res.setHeader('cache-control', 'no-store');
+        return ticket
+          ? send(res, 200, `{"ticket":${ticket}}`)
+          : send(res, 404, '{"error":"no_ticket"}');
       }
       case 'GET /metrics':
         res.setHeader('content-type', 'text/plain; version=0.0.4');
@@ -124,7 +158,7 @@ export async function createGate({ db, secret, maxJoining }: GateOptions): Promi
   };
 }
 
-const ROUTES = new Set(['/status', '/join', '/buy', '/health', '/metrics']);
+const ROUTES = new Set(['/status', '/join', '/buy', '/ticket', '/health', '/metrics']);
 
 function send(res: ServerResponse, code: number, body: string) {
   if (res.headersSent) return;

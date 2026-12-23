@@ -1,9 +1,9 @@
-/** Latency in whole milliseconds, up to a minute. Cheap enough to keep for millions of requests. */
+/** Latency in whole milliseconds, up to five minutes. Cheap enough to keep for millions of requests. */
 export class Histogram {
-  counts = new Uint32Array(60_001);
+  counts = new Uint32Array(300_001);
 
   add(ms: number) {
-    this.counts[Math.min(60_000, Math.max(0, Math.round(ms)))]!++;
+    this.counts[Math.min(300_000, Math.max(0, Math.round(ms)))]!++;
   }
 
   merge(other: Uint32Array) {

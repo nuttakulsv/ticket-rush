@@ -1,5 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { Pool } from 'undici';
+import { accountTokens } from '../src/token.ts';
 import { Histogram } from './histogram.ts';
 
 /**
@@ -17,6 +18,9 @@ export interface CrowdInput {
   giveUpAt: number;
   /** Answer /status from a one-second cache, as a CDN location would. */
   edge: boolean;
+  /** Makes the accounts of this thread different from the others'. */
+  name: string;
+  accountSecret: string;
 }
 
 export interface CrowdResult {
@@ -59,6 +63,7 @@ const BUY = 2;
 const state = new Uint8Array(input.users);
 const failures = new Uint8Array(input.users);
 const numbers = new Float64Array(input.users);
+const accounts = accountTokens(input.accountSecret);
 const tokens = new Array<string>(input.users);
 /** When the person first wanted what they are still trying to get. 0 when not retrying. */
 const since = new Float64Array(input.users);
@@ -102,6 +107,11 @@ function edge(send: () => Promise<[number, any]>) {
   return cached;
 }
 
+const headersFor: Record<string, (user: number) => Record<string, string>> = {
+  join: (user) => ({ 'x-account-token': accounts.issue(`${input.name}-${user}`) }),
+  buy: (user) => ({ 'x-queue-token': tokens[user]! }),
+};
+
 async function act(user: number, due: number) {
   if (due > input.giveUpAt) {
     result.gaveUp++;
@@ -114,7 +124,7 @@ async function act(user: number, due: number) {
     const res = await pool.request({
       path: `/${kind}`,
       method: kind === 'status' ? 'GET' : 'POST',
-      headers: kind === 'buy' ? { 'x-queue-token': tokens[user]! } : undefined,
+      headers: headersFor[kind]?.(user),
     });
     result.requests++;
     return [res.statusCode, await res.body.json()];

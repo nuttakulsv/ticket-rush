@@ -1,39 +1,40 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 /**
- * A place in the queue is a signed number. Any gate can check it without asking a database, so
- * a million people waiting costs no memory on the server and nothing is lost when a gate dies.
+ * Signed text: `<value>.<signature>`. Any gate can check it without asking a database. `purpose`
+ * keeps a token from being used for something else, such as a place from the last sale.
  */
 export class Tokens {
   private readonly secret: string;
-  private readonly sale: string;
+  private readonly purpose: string;
 
-  /** A number from one sale is worth nothing in the next. */
-  constructor(secret: string, sale: string) {
+  constructor(secret: string, purpose: string) {
+    if (secret.length < 32) throw new Error('A secret needs at least 32 characters');
     this.secret = secret;
-    this.sale = sale;
-    if (secret.length < 32) throw new Error('QUEUE_SECRET needs at least 32 characters');
+    this.purpose = purpose;
   }
 
-  issue(number: number): string {
-    return `${number}.${this.sign(String(number)).toString('base64url')}`;
+  issue(value: string | number): string {
+    return `${value}.${this.sign(String(value)).toString('base64url')}`;
   }
 
-  /** The number, or undefined if we did not sign it. */
-  read(token: string | undefined): number | undefined {
-    const [number = '', signature = ''] = token?.split('.', 2) ?? [];
-    if (!/^[1-9]\d{0,14}$/.test(number)) return undefined;
-    const given = Buffer.from(signature, 'base64url');
-    const expected = this.sign(number);
-    return given.length === expected.length && timingSafeEqual(given, expected)
-      ? Number(number)
-      : undefined;
+  /** The value, or undefined if we did not sign it. */
+  read(token: string | undefined): string | undefined {
+    const dot = token?.lastIndexOf('.') ?? -1;
+    if (!token || dot < 1) return undefined;
+    const value = token.slice(0, dot);
+    const given = Buffer.from(token.slice(dot + 1), 'base64url');
+    const expected = this.sign(value);
+    return given.length === expected.length && timingSafeEqual(given, expected) ? value : undefined;
   }
 
-  private sign(number: string) {
+  private sign(value: string) {
     return createHmac('sha256', this.secret)
-      .update(`${this.sale}:${number}`)
+      .update(`${this.purpose}:${value}`)
       .digest()
       .subarray(0, 16);
   }
 }
+
+/** What the login service gives to someone who is signed in: their account, signed. */
+export const accountTokens = (secret: string) => new Tokens(secret, 'account');
